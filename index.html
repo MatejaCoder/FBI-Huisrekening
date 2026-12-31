@@ -360,14 +360,24 @@ function postMeta(p,wie){
   const d=nz(p.deler)||(p.personen||[]).length;return f(p.totaal)+" ÷ "+d;
 }
 function postTotaal(p){const b=postBedragen(p);return Object.values(b).reduce((a,c)=>a+c,0);}
-function pilsInfo(m){
+/* Toeslag over wat gedronken is: voorraad begin + gehaald − over.
+   Maanden zonder "over" (oude maanden) rekenen zoals vroeger met alleen de gehaalde kratten. */
+function krattenBegin(m,prevM){
+  if(m.krattenBegin!=null&&m.krattenBegin!=="") return nz(m.krattenBegin);
+  if(prevM&&prevM.krattenOver!=null&&prevM.krattenOver!=="") return nz(prevM.krattenOver);
+  return 0;
+}
+function pilsInfo(m,prevM){
   const pc=m.pils||{prijs:0.65,perKrat:24,deler:9,personen:[]};
   const strepen=m.strepen||{};
   const somStrepen=Object.values(strepen).reduce((a,c)=>a+nz(c),0);
   const kratten=nz(m.kratten);
-  const niet=kratten*nz(pc.perKrat)-somStrepen;
-  const toeslag=kratten?(niet/(nz(pc.deler)||1))*nz(pc.prijs):0;
-  return {pc,strepen,somStrepen,kratten,niet,toeslag};
+  const metVoorraad=m.krattenOver!=null&&m.krattenOver!=="";
+  const begin=metVoorraad?krattenBegin(m,prevM):0,over=metVoorraad?nz(m.krattenOver):0;
+  const gedronken=metVoorraad?begin+kratten-over:kratten;
+  const niet=gedronken*nz(pc.perKrat)-somStrepen;
+  const toeslag=gedronken?(niet/(nz(pc.deler)||1))*nz(pc.prijs):0;
+  return {pc,strepen,somStrepen,kratten,begin,over,gedronken,metVoorraad,niet,toeslag};
 }
 // Bereken alle maanden in volgorde; openstaand = "te betalen" van de vorige maand, tenzij vastgelegd.
 function berekenAlles(maanden){
@@ -377,7 +387,7 @@ function berekenAlles(maanden){
     const m=maanden[id];
     const prev=res[vorigeId(id)];
     const namen=m.namen||[];
-    const pi=pilsInfo(m);
+    const pi=pilsInfo(m,maanden[vorigeId(id)]);
     const per={};
     for(const n of namen){
       const open=(m.openstaand&&n in m.openstaand)?nz(m.openstaand[n]):(prev&&prev.per[n]?prev.per[n].totaal:0);
@@ -464,11 +474,15 @@ function viewOverzicht(){
         <div class="lines" style="max-width:340px">
           <span>Strepen huisgenoten</span><span class="num">${r.pils.somStrepen}</span>
           <span>Strepen FBI (huis)</span><span class="num">${nz(m.strepenFbi)}</span>
-          <span>Kratten gehaald</span><span class="num">${r.pils.kratten} (${r.pils.kratten*nz(r.pils.pc.perKrat)} flesjes)</span>
+          ${r.pils.metVoorraad?`<span>Kratten begin maand</span><span class="num">${r.pils.begin}</span>
+          <span>Kratten gehaald</span><span class="num">${r.pils.kratten}</span>
+          <span>Kratten over</span><span class="num">${r.pils.over}</span>
+          <span>Kratten gedronken</span><span class="num">${r.pils.gedronken} (${r.pils.gedronken*nz(r.pils.pc.perKrat)} flesjes)</span>`
+          :`<span>Kratten gehaald</span><span class="num">${r.pils.kratten} (${r.pils.kratten*nz(r.pils.pc.perKrat)} flesjes)</span>`}
           <span>Niet gestreept</span><span class="num">${r.pils.niet}</span>
           <span class="tot">Toeslag per bewoner</span><span class="tot num">${eur(r.pils.toeslag)}</span>
         </div>
-        <p class="small muted">Toeslag = (kratten × ${nz(r.pils.pc.perKrat)} − strepen) ÷ ${nz(r.pils.pc.deler)} × ${eur(r.pils.pc.prijs)}, voor ${esc((r.pils.pc.personen||[]).join(", "))}.</p>
+        <p class="small muted">Toeslag = (${r.pils.metVoorraad?"gedronken kratten":"kratten"} × ${nz(r.pils.pc.perKrat)} − strepen) ÷ ${nz(r.pils.pc.deler)} × ${eur(r.pils.pc.prijs)}, voor ${esc((r.pils.pc.personen||[]).join(", "))}.</p>
       </div>
     </section>
     ${maandTabel(m,r)}
